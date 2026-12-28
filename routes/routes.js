@@ -88,9 +88,9 @@ router.post("/logout", (req, res) => {
   res.json({ message: "Logged out" });
 });
 
-router.get("/users", async (req, res) => {
+router.get("/users",isAuth, async (req, res) => {
   try {
-    const users = await User.findAll({attributes: ["id","username"]});
+    const users = await User.findAll({attributes: ["id","username","email"]});
     if (users.length === 0) {
       return res.json({ message: "No users exists!" });
     }
@@ -98,6 +98,37 @@ router.get("/users", async (req, res) => {
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: "Server error" });
+  }
+});
+
+router.get("/me", isAuth, async (req, res) => {
+  try {
+    const id=req.payload.id;
+    if(!id){
+      return res.status(401).json({
+        message:"please login"
+      })
+    }
+    const user = await User.findOne({
+      where: {
+        id:id
+      },
+      attributes: ["id", "email", "username"]
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User does not exist!"
+      });
+    }
+
+    return res.status(200).json(user);
+
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      message: "Server error"
+    });
   }
 });
 
