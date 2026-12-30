@@ -27,7 +27,7 @@ const chatSocket = (io) => {
           message:data.message
         })
         io.to(`user_${socket.user.id}`).to(`user_${data.receiverId}`) //add more to.() if more users
-        .emit("message:receive",newMessage.message)
+        .emit("message:receive",newMessage)
       } catch (error) {
         console.log("Error message",error)
         socket.emit("message:error",{
