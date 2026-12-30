@@ -132,5 +132,49 @@ router.get("/me", isAuth, async (req, res) => {
   }
 });
 
+router.get('/messages/:receiverId', isAuth, async(req,res)=>{
+  try {
+    const senderId = req.payload.id;
+    const receiverId = Number(req.params.receiverId);
+
+    if (!Number.isInteger(receiverId) || receiverId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid receiver ID",
+      });
+    }
+
+    const messages = await Message.findAll({
+      where: {
+        [Op.or]: [
+          {
+            senderId,
+            receiverId,
+          },
+          {
+            senderId: receiverId,
+            receiverId: senderId,
+          },
+        ],
+      },
+      order: [["createdAt", "ASC"]],
+    });
+
+    return res.status(200).json({
+      success: true,
+      messages,
+    });
+
+  } catch (error) {
+    console.log("Get messages error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+})
+
+
 
 module.exports = router;
