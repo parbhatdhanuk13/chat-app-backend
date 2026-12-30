@@ -1,12 +1,15 @@
 // middleware/socketAuth.js
-const cookie = require("cookie");
 const jwt = require("jsonwebtoken");
 const dotenv = require("dotenv");
 dotenv.config();
 
 const socketAuth = (socket, next) => {
   try {
-    const token = socket.handshake.headers.token;
+    const cookie = socket.handshake.headers.cookie;
+    const token = cookie
+      ?.split("; ")
+      .find((c) => c.startsWith("token="))
+      ?.split("=")[1];
     if (!token) {
       return next(new Error("No token provided"));
     }
