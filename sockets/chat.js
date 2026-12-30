@@ -3,75 +3,47 @@ const { Op } = require("sequelize");
 const { Message } = require("../models");
 const socketAuth = require("../middleware/socketAuth");
 
-// userId -> socket.id  (to route messages to online users)
-const onlineUsers = new Map();
-
 const chatSocket = (io) => {
-  // Run auth middleware on every new connection
+  // Authentication middleware
   io.use(socketAuth);
 
   io.on("connection", (socket) => {
-    const userId = socket.user.id;
-    console.log(`🔌 User ${userId} connected on socket ${socket.id}`);
+    
+  // Create/join a private room for this user
+  socket.join(`user_${socket.user.id}`);
 
-    // Mark online
-    onlineUsers.set(userId, socket.id);
-
-    // Broadcast updated online list to everyone
-    io.emit("online_users", Array.from(onlineUsers.keys()));
-
-    // ─── Send a message ───
-    socket.on("send_message", async ({ receiverId, message }) => {
+    socket.on('message:send',async(data)=>{
       try {
-        if (!receiverId || !message?.trim()) {
-          return socket.emit("error", { message: "Invalid payload" });
+        const{receiverId,message}=data;
+        if(!receiverId||!message?.trim()){
+          return socket.emit("message:error",{
+            success:false,
+            message:"Receiver ID and message are required!"
+          })
         }
-
-        const saved = await Message.create({
-          senderId: userId, // ← from socket.user, not from client
-          receiverId,
-          message: message.trim(),
-        });
-
-        // Send to receiver if online
-        const receiverSocketId = onlineUsers.get(receiverId);
-        if (receiverSocketId) {
-          io.to(receiverSocketId).emit("receive_message", saved);
-        }
-
-        // Echo back to sender so their UI updates
-        socket.emit("message_sent", saved);
-      } catch (err) {
-        console.error(err);
-        socket.emit("error", { message: "Failed to send message" });
+{}        const newMessage=await Message.create({
+          senderId:socket.user.id,
+          receiverId:data.receiverId,
+          message:data.message
+        })
+        io.to(`user_${socket.user.id}`).to(`user_${data.receiverId}`) //add more to.() if more users
+        .emit("message:receive",newMessage.message)
+      } catch (error) {
+        console.log("Error message",error)
+        socket.emit("message:error",{
+          success:false,
+          message:"Internal Server Error",
+        })
       }
+
+    })
+    
+    // When user disconnects
+    socket.on("disconnect", (reason) => {
+      console.log("User disconnected:", socket.id);
+      console.log("Reason:", reason);
     });
 
-    // ─── Fetch chat history with another user ───
-    socket.on("get_messages", async ({ otherUserId }) => {
-      try {
-        const messages = await Message.findAll({
-          where: {
-            [Op.or]: [
-              { senderId: userId, receiverId: otherUserId },
-              { senderId: otherUserId, receiverId: userId },
-            ],
-          },
-          order: [["createdAt", "ASC"]],
-        });
-        socket.emit("message_history", messages);
-      } catch (err) {
-        console.error(err);
-        socket.emit("error", { message: "Failed to load messages" });
-      }
-    });
-
-    // ─── Disconnect ───
-    socket.on("disconnect", () => {
-      onlineUsers.delete(userId);
-      io.emit("online_users", Array.from(onlineUsers.keys()));
-      console.log(`❌ User ${userId} disconnected`);
-    });
   });
 };
 
